@@ -1,0 +1,25 @@
+{
+  "connection": {
+    "engine": "postgres",
+    "host": "localhost",
+    "port": 5432,
+    "user": "readonly_user",
+    "password": "change_me",
+    "database": "app_database",
+    "options": {}
+  },
+  "guardrails": {
+    "databases": {
+      "allow": ["app_database"],
+      "exclude": ["template0", "template1"]
+    },
+    "tables": {
+      "allow": ["*"],
+      "exclude": ["*_secret", "*_tokens"]
+    }
+  },
+  "queryDefaults": {
+    "maxRows": 1000,
+    "timeoutMs": 30000
+  }
+}

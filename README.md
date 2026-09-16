@@ -36,6 +36,12 @@ You can configure the server in three ways. The first source found wins:
 ### JSON config file
 
 Create `config.json` next to the project, then run with `DATABASE_MCP_CONFIG=./config.json`.
+Complete per-engine templates are available in `config_files/sample/`:
+
+- `mysql.sample.json`
+- `postgres.sample.json`
+- `mongodb.sample.json`
+- `clickhouse.sample.json`
 
 ```json
 {

@@ -1,0 +1,27 @@
+{
+  "connection": {
+    "engine": "mongodb",
+    "host": "localhost",
+    "port": 27017,
+    "user": "readonly_user",
+    "password": "change_me",
+    "database": "app_database",
+    "options": {
+      "authSource": "admin"
+    }
+  },
+  "guardrails": {
+    "databases": {
+      "allow": ["app_database"],
+      "exclude": ["admin", "config", "local"]
+    },
+    "tables": {
+      "allow": ["*"],
+      "exclude": ["system.*", "*_secret", "*_tokens"]
+    }
+  },
+  "queryDefaults": {
+    "maxRows": 1000,
+    "timeoutMs": 30000
+  }
+}

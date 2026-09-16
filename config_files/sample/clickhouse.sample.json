@@ -1,0 +1,25 @@
+{
+  "connection": {
+    "engine": "clickhouse",
+    "host": "localhost",
+    "port": 8123,
+    "user": "readonly_user",
+    "password": "change_me",
+    "database": "app_database",
+    "options": {}
+  },
+  "guardrails": {
+    "databases": {
+      "allow": ["app_database"],
+      "exclude": ["system", "information_schema", "INFORMATION_SCHEMA"]
+    },
+    "tables": {
+      "allow": ["*"],
+      "exclude": ["*_secret", "*_tokens"]
+    }
+  },
+  "queryDefaults": {
+    "maxRows": 1000,
+    "timeoutMs": 30000
+  }
+}

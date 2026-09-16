@@ -8,4 +8,4 @@ config.json
 # Local database configurations. Keep only the committed template below.
 config_files/*
 !config_files/sample/
-!config_files/sample/config.sample.json
+!config_files/sample/*.sample.json
