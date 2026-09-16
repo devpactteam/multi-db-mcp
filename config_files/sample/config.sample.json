@@ -1,0 +1,23 @@
+{
+  "connection": {
+    "engine": "postgres",
+    "host": "localhost",
+    "port": 5432,
+    "user": "your_username",
+    "password": "your_password",
+    "database": "your_database",
+    "options": {}
+  },
+  "guardrails": {
+    "databases": {
+      "allow": ["your_database"]
+    },
+    "tables": {
+      "allow": ["*"]
+    }
+  },
+  "queryDefaults": {
+    "maxRows": 100,
+    "timeoutMs": 30000
+  }
+}

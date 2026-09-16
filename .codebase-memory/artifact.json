@@ -1,0 +1,11 @@
+{
+    "schema_version": 1,
+    "commit": "",
+    "indexed_at": "2026-07-27T05:17:36Z",
+    "project": "home-sina-workfiles-ai-mcp-servers-database-mcp",
+    "nodes": 172,
+    "edges": 319,
+    "original_size": 1507328,
+    "compressed_size": 138301,
+    "compression_level": 9
+}

@@ -1,0 +1,25 @@
+{
+  "connection": {
+    "engine": "mysql",
+    "host": "localhost",
+    "port": 3306,
+    "user": "reader",
+    "password": "secret",
+    "database": "shop",
+    "options": {}
+  },
+  "guardrails": {
+    "databases": {
+      "allow": ["shop", "analytics"],
+      "exclude": ["mysql", "information_schema", "performance_schema", "sys"]
+    },
+    "tables": {
+      "allow": ["orders", "users", "products"],
+      "exclude": ["passwords", "*_secret"]
+    }
+  },
+  "queryDefaults": {
+    "maxRows": 1000,
+    "timeoutMs": 30000
+  }
+}

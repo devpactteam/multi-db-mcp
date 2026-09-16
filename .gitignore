@@ -1,0 +1,11 @@
+node_modules/
+dist/
+*.log
+.env
+config.json
+.DS_Store
+
+# Local database configurations. Keep only the committed template below.
+config_files/*
+!config_files/sample/
+!config_files/sample/config.sample.json
