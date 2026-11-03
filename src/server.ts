@@ -1,5 +1,8 @@
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { createServer as createHttpServer } from "node:http";
+import { createHash, timingSafeEqual } from "node:crypto";
 import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
@@ -70,7 +73,66 @@ const tools: Tool[] = [
 
 export async function startServer(): Promise<void> {
   const config = loadConfig();
-  const adapter = createAdapter(config);
+  const transport = process.env.MCP_TRANSPORT ?? "stdio";
+  const authSetting = process.env.MCP_AUTH_ENABLED ?? "false";
+  if (authSetting !== "true" && authSetting !== "false") throw new Error("MCP_AUTH_ENABLED must be true or false");
+  const authEnabled = authSetting === "true";
+  const token = process.env.MCP_AUTH_TOKEN;
+  if (authEnabled && (!token || !/^[\x21-\x7e]+$/.test(token))) throw new Error("MCP_AUTH_TOKEN must be a non-empty token without spaces or control characters when authentication is enabled");
+  if (transport === "stdio") {
+    if (authEnabled) throw new Error("MCP_AUTH_ENABLED requires MCP_TRANSPORT=http; stdio clients cannot provide an HTTP token");
+    const adapter = createAdapter(config);
+    const server = createMcpServer(config, adapter);
+    await server.connect(new StdioServerTransport());
+    process.on("SIGINT", async () => {
+      await server.close();
+      await adapter.disconnect();
+      process.exit(0);
+    });
+    return;
+  }
+  if (transport !== "http") throw new Error("MCP_TRANSPORT must be stdio or http");
+  const port = Number(process.env.MCP_PORT ?? "3000");
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("MCP_PORT must be between 1 and 65535");
+  const host = process.env.MCP_HOST ?? "127.0.0.1";
+  const httpServer = createHttpServer(async (req, res) => {
+    if (req.url !== "/mcp") { res.writeHead(404).end(); return; }
+    if (authEnabled && !validToken(req.headers.authorization, token!)) {
+      res.writeHead(401, { "WWW-Authenticate": 'Bearer realm="database-mcp"', "Content-Type": "application/json" });
+      res.end(JSON.stringify({ error: "Unauthorized" }));
+      return;
+    }
+    if (req.method !== "POST") { res.writeHead(405, { Allow: "POST" }).end(); return; }
+    const adapter = createAdapter(config);
+    const server = createMcpServer(config, adapter);
+    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+    res.on("close", () => { void server.close().finally(() => adapter.disconnect()).catch(() => {}); });
+    try {
+      await server.connect(transport);
+      await transport.handleRequest(req, res);
+    } catch (err) {
+      console.error("MCP request failed:", err);
+      if (!res.headersSent) res.writeHead(500).end();
+      else res.end();
+    }
+  });
+  await new Promise<void>((resolve, reject) => {
+    httpServer.once("error", reject);
+    httpServer.listen(port, host, () => { httpServer.off("error", reject); resolve(); });
+  });
+  console.error(`Database MCP HTTP server listening on ${host}:${port}/mcp`);
+  for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => httpServer.close(() => process.exit(0)));
+}
+
+function validToken(authorization: string | undefined, expected: string): boolean {
+  const match = authorization?.match(/^Bearer ([\x21-\x7e]+)$/i);
+  if (!match) return false;
+  const digest = (value: string) => createHash("sha256").update(value).digest();
+  return timingSafeEqual(digest(match[1]), digest(expected));
+}
+
+function createMcpServer(config: Config, adapter: import("./engines/base.js").EngineAdapter): Server {
+  let connection: Promise<void> | undefined;
 
   const server = new Server(
     { name: "database-mcp", version: "1.0.0" },
@@ -81,7 +143,8 @@ export async function startServer(): Promise<void> {
 
   server.setRequestHandler(CallToolRequestSchema, async (req) => {
     try {
-      await ensureConnected(adapter);
+      connection ??= adapter.connect().catch((err) => { connection = undefined; throw err; });
+      await connection;
       const result = await handleToolCall(req.params.name, req.params.arguments ?? {}, config, adapter);
       return {
         content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
@@ -95,20 +158,7 @@ export async function startServer(): Promise<void> {
     }
   });
 
-  const transport = new StdioServerTransport();
-  await server.connect(transport);
-
-  // Connect to the database in the background so credential/network errors do
-  // not prevent the MCP handshake from completing.
-  ensureConnected(adapter).catch(() => {
-    // Errors are surfaced on the next tool call; no need to crash the process.
-  });
-
-  process.on("SIGINT", async () => {
-    await adapter.disconnect();
-    await server.close();
-    process.exit(0);
-  });
+  return server;
 }
 
 async function handleToolCall(
@@ -167,16 +217,3 @@ async function handleToolCall(
   }
 }
 
-async function ensureConnected(adapter: import("./engines/base.js").EngineAdapter): Promise<void> {
-  // Adapters without an explicit connect check can be reconnected safely; call
-  // connect only when not already connected.
-  try {
-    await adapter.connect();
-  } catch (err) {
-    // If already connected, ignore. Otherwise rethrow.
-    if (err instanceof Error && err.message.includes("already connected")) {
-      return;
-    }
-    throw err;
-  }
-}

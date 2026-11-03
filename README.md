@@ -7,6 +7,7 @@ A read-only, dynamic Model Context Protocol (MCP) server for inspecting MySQL, P
 - **Multi-engine**: MySQL, PostgreSQL, MongoDB, ClickHouse
 - **Read-only guardrails**: Blocks `INSERT`, `UPDATE`, `DELETE`, `TRUNCATE`, `DROP`, `CREATE`, `ALTER`, and other write keywords
 - **Configurable access control**: Allow/exclude databases and tables with wildcard patterns
+- **Remote access**: Streamable HTTP transport with optional shared bearer token authentication
 - **MCP tools**:
   - `list_databases`
   - `list_tables`
@@ -26,6 +27,8 @@ npm run build
 ```
 
 ## Configuration
+
+Copy `.env.example` to `.env` and edit it, or supply environment variables through your process manager. The server loads `.env` from its current working directory; existing environment variables take precedence. Use an absolute `DATABASE_MCP_CONFIG` path when starting it from another directory.
 
 You can configure the server in three ways. The first source found wins:
 
@@ -159,6 +162,37 @@ DATABASE_MCP_CONFIG=./config.json npm run dev
 DATABASE_MCP_CONFIG=./config.json npm start
 ```
 
+The default `MCP_TRANSPORT=stdio` preserves local MCP client behavior. Token authentication applies to HTTP only: enabling it with stdio fails at startup instead of silently leaving it unprotected.
+
+## Remote HTTP deployment
+
+Set the database configuration on the server, then add these settings to its `.env`:
+
+```dotenv
+MCP_TRANSPORT=http
+MCP_HOST=127.0.0.1
+MCP_PORT=3000
+MCP_AUTH_ENABLED=true
+MCP_AUTH_TOKEN=replace-with-a-long-random-token
+```
+
+Generate a token with `openssl rand -hex 32`. Restart the server after changing the token. The server rejects startup if authentication is enabled without a token. Set `MCP_AUTH_ENABLED=false` to allow HTTP requests without authentication; leave it enabled for production. The endpoint is `/mcp` and uses stateless Streamable HTTP, so clients must send `Authorization: Bearer <token>` on every request. For example, a client that supports URL and custom headers can use:
+
+```json
+{
+  "mcpServers": {
+    "database": {
+      "url": "https://mcp.example.com/mcp",
+      "headers": { "Authorization": "Bearer replace-with-a-long-random-token" }
+    }
+  }
+}
+```
+
+Client configuration syntax varies; use a client that supports Streamable HTTP and custom authorization headers. Legacy SSE-only clients are not supported by this endpoint.
+
+Run the server under a process manager from the project directory and place it behind an HTTPS reverse proxy that forwards `/mcp` and the `Authorization` header to `127.0.0.1:3000`. TLS is required to protect the bearer token and query results over the network; the Node server itself serves plain HTTP. Restrict access to `.env` and client configuration files, and rotate the shared token if it is exposed or a developer loses access. All clients sharing the token have the same access.
+
 ## Query examples
 
 ### MySQL / PostgreSQL / ClickHouse
@@ -188,3 +222,4 @@ Pass a JSON object. The `collection` field is required.
 - Only `SELECT`, `SHOW`, `DESCRIBE`, `EXPLAIN`, and read-only `WITH`/`FROM` style queries are intended to pass.
 - Guardrails filter listings and also block schema/summary access to excluded tables.
 - For production use, connect with a dedicated read-only database user.
+- Database and table guardrails do not restrict arbitrary `select_data` queries. Enforce access to sensitive data with database permissions; SQL keyword filtering is not a security boundary.
