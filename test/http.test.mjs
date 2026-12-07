@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 
 async function port() {
   const server = createServer();
@@ -45,4 +47,25 @@ test('HTTP authentication can be disabled', async t => {
 });
 test('enabled authentication without a token fails at startup', async () => {
   await assert.rejects(start({ MCP_AUTH_ENABLED: 'true', MCP_AUTH_TOKEN: '' }), /MCP_AUTH_TOKEN/);
+});
+
+test('get_release_version reports the running release without a database connection', async t => {
+  const { child, url } = await start({
+    MCP_AUTH_ENABLED: 'false',
+    DATABASE_MCP_CONFIG_JSON: JSON.stringify({
+      connection: { engine: 'mysql', host: '127.0.0.1', port: await port(), user: 'test' },
+    }),
+  });
+  t.after(() => child.kill('SIGTERM'));
+  const client = new Client({ name: 'release-version-test', version: '1.0.0' });
+  t.after(() => client.close());
+  await client.connect(new StreamableHTTPClientTransport(new URL(url)));
+
+  const { tools } = await client.listTools();
+  assert.ok(tools.some(tool => tool.name === 'get_release_version'));
+  const response = await client.callTool({ name: 'get_release_version', arguments: {} });
+  assert.ok(!response.isError);
+  const version = client.getServerVersion().version;
+  assert.match(version, /^\d+\.\d+\.\d+/);
+  assert.deepEqual(JSON.parse(response.content[0].text), { version });
 });

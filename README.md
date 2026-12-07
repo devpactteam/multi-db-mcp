@@ -9,6 +9,7 @@ A read-only, dynamic Model Context Protocol (MCP) server for inspecting MySQL, P
 - **Configurable access control**: Allow/exclude databases and tables with wildcard patterns
 - **Remote access**: Streamable HTTP transport with optional shared bearer token authentication
 - **MCP tools**:
+  - `get_release_version` reports the running server's release version without connecting to the database.
   - `list_databases`
   - `list_tables`
   - `get_schema`

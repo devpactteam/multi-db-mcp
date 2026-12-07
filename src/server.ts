@@ -17,7 +17,14 @@ import {
   assertReadOnly,
 } from "./utils.js";
 
+const RELEASE_VERSION = "1.2.0";
+
 const tools: Tool[] = [
+  {
+    name: "get_release_version",
+    description: "Return the release version compiled into the running MCP server.",
+    inputSchema: { type: "object", properties: {}, required: [] },
+  },
   {
     name: "list_databases",
     description: "List accessible databases on the connected server.",
@@ -135,7 +142,7 @@ function createMcpServer(config: Config, adapter: import("./engines/base.js").En
   let connection: Promise<void> | undefined;
 
   const server = new Server(
-    { name: "database-mcp", version: "1.0.0" },
+    { name: "database-mcp", version: RELEASE_VERSION },
     { capabilities: { tools: {} } }
   );
 
@@ -143,9 +150,12 @@ function createMcpServer(config: Config, adapter: import("./engines/base.js").En
 
   server.setRequestHandler(CallToolRequestSchema, async (req) => {
     try {
-      connection ??= adapter.connect().catch((err) => { connection = undefined; throw err; });
-      await connection;
-      const result = await handleToolCall(req.params.name, req.params.arguments ?? {}, config, adapter);
+      const { name, arguments: args } = req.params;
+      if (name !== "get_release_version") {
+        connection ??= adapter.connect().catch((err) => { connection = undefined; throw err; });
+        await connection;
+      }
+      const result = await handleToolCall(name, args ?? {}, config, adapter);
       return {
         content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
       };
@@ -168,6 +178,9 @@ async function handleToolCall(
   adapter: import("./engines/base.js").EngineAdapter
 ) {
   switch (name) {
+    case "get_release_version":
+      return { version: RELEASE_VERSION };
+
     case "list_databases": {
       const dbs = await adapter.listDatabases();
       return {
