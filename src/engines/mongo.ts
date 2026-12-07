@@ -35,8 +35,18 @@ export class MongoAdapter implements EngineAdapter {
 
   async listTables(database?: string): Promise<{ name: string; schema?: string }[]> {
     const db = this.getDb(database);
-    const collections = await db.listCollections().toArray();
-    return collections.map((c) => ({ name: c.name, schema: db.databaseName }));
+    // Metadata needs decoded documents even when the client defaults to raw BSON.
+    const collections = await db.listCollections({}, {
+      nameOnly: true,
+      authorizedCollections: true,
+      raw: false,
+    }).toArray();
+    return collections.map((collection) => {
+      if (typeof collection?.name !== "string" || collection.name.length === 0) {
+        throw new Error("MongoDB listCollections returned an entry without a valid collection name.");
+      }
+      return { name: collection.name, schema: db.databaseName };
+    });
   }
 
   async getSchema(table: string, database?: string): Promise<ColumnInfo[]> {
